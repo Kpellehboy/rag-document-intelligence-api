@@ -1,32 +1,3 @@
-"""
-Embedding Engine for Semantic Retrieval
-=======================================
-
-The 'all-MiniLM-L6-v2' model is a lightweight BERT-based sentence encoder
-built on the Transformer encoder architecture. Unlike generative language
-models (LLMs) that predict the next token, this model is designed to produce
-dense vector representations (embeddings) of text.
-
-Why it is BERT-based:
-- It uses bidirectional self-attention like BERT
-- It processes the entire sentence context simultaneously
-- It is optimized for semantic similarity tasks
-- It does NOT generate text
-
-How attention makes embeddings context-aware:
-- Self-attention allows each token to attend to every other token
-- Words are interpreted based on surrounding context
-- Example:
-    "bank" in "river bank" vs "bank account"
-  produces different contextual embeddings
-
-Why this matters for semantic retrieval:
-- Traditional keyword search matches exact words
-- Embeddings capture meaning, intent, and semantic similarity
-- Queries can retrieve relevant chunks even without shared keywords
-- This enables much better Retrieval-Augmented Generation (RAG)
-"""
-
 import asyncio
 import logging
 import time
@@ -50,22 +21,41 @@ class EmbeddingEngine:
         model_name: str = "all-MiniLM-L6-v2",
     ) -> None:
         """
-        Initialize embedding model.
-
-        Args:
-            model_name: SentenceTransformer model name.
+        Initialize embedding engine with lazy loading.
         """
+
         self.model_name = model_name
 
-        self.model = SentenceTransformer(model_name)
+        # IMPORTANT:
+        # Do NOT load model during startup
+        self.model = None
 
-        self.dimension = self.model.get_sentence_embedding_dimension()
+        # all-MiniLM-L6-v2 dimension
+        self.dimension = 384
 
         logger.info(
-            "Loaded embedding model '%s' with dimension %s",
-            self.model_name,
-            self.dimension,
+            "Embedding engine initialized with lazy loading"
         )
+
+    def _load_model(self) -> None:
+        """
+        Load SentenceTransformer model only when needed.
+        """
+
+        if self.model is None:
+
+            logger.info(
+                "Loading embedding model: %s",
+                self.model_name,
+            )
+
+            self.model = SentenceTransformer(
+                self.model_name
+            )
+
+            logger.info(
+                "Embedding model loaded successfully"
+            )
 
     async def embed_chunks(
         self,
@@ -73,16 +63,16 @@ class EmbeddingEngine:
     ) -> list[dict[str, Any]]:
         """
         Generate embeddings for document chunks.
-
-        Args:
-            chunks: List of chunk dictionaries.
-
-        Returns:
-            list[dict[str, Any]]: Enriched chunks with embeddings.
         """
+
+        self._load_model()
+
         start_time = time.perf_counter()
 
-        texts = [chunk["text"] for chunk in chunks]
+        texts = [
+            chunk["text"]
+            for chunk in chunks
+        ]
 
         embeddings = await asyncio.to_thread(
             self.model.encode,
@@ -91,23 +81,26 @@ class EmbeddingEngine:
             normalize_embeddings=False,
         )
 
-        enriched_chunks: list[dict[str, Any]] = []
+        enriched_chunks = []
 
-        for chunk, embedding in zip(chunks, embeddings):
-            enriched_chunk = {
-                **chunk,
-                "embedding": embedding.tolist(),
-            }
-
-            enriched_chunks.append(enriched_chunk)
+        for chunk, embedding in zip(
+            chunks,
+            embeddings,
+        ):
+            enriched_chunks.append(
+                {
+                    **chunk,
+                    "embedding": embedding.tolist(),
+                }
+            )
 
         elapsed = round(
             time.perf_counter() - start_time,
-            3,
+            2,
         )
 
         logger.info(
-            "Embedded %s chunks in %s seconds",
+            "Embedded %s chunks in %s sec",
             len(chunks),
             elapsed,
         )
@@ -119,14 +112,11 @@ class EmbeddingEngine:
         query: str,
     ) -> list[float]:
         """
-        Generate embedding for a search query.
-
-        Args:
-            query: User query text.
-
-        Returns:
-            list[float]: Query embedding vector.
+        Generate embedding for user query.
         """
+
+        self._load_model()
+
         embedding = await asyncio.to_thread(
             self.model.encode,
             query,
@@ -138,9 +128,7 @@ class EmbeddingEngine:
 
     def get_dimension(self) -> int:
         """
-        Get embedding vector dimension.
-
-        Returns:
-            int: Embedding vector size.
+        Return embedding vector dimension.
         """
+
         return self.dimension
