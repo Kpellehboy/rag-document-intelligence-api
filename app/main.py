@@ -4,24 +4,21 @@ from datetime import datetime, timezone
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.config import get_settings
 from app.models.schemas import HealthResponse
 from app.routers.logs import router as logs_router
 from app.routers.query import router as query_router
 from app.routers.upload import router as upload_router
-from app.services.rag_pipeline import RAGPipeline
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     """
-    Application lifespan manager.
+    FastAPI lifespan manager.
     """
-    settings = get_settings()
 
-    app.state.pipeline = RAGPipeline(
-        settings=settings,
-    )
+    # IMPORTANT:
+    # Do NOT initialize RAGPipeline here.
+    # This prevents Render memory crashes.
 
     yield
 
@@ -44,16 +41,12 @@ app.add_middleware(
 @app.get(
     "/health",
     response_model=HealthResponse,
-    summary="Health check endpoint",
-    description="Returns API status and uptime metadata.",
 )
 async def health_check() -> HealthResponse:
     """
-    Health check endpoint.
-
-    Returns:
-        HealthResponse: Service status.
+    Health endpoint.
     """
+
     return HealthResponse(
         status="ok",
         version=app.version,

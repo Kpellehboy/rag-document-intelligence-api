@@ -1,51 +1,47 @@
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter
 
+from app.config import get_settings
 from app.models.schemas import QueryRequest, QueryResponse
 from app.services.rag_pipeline import RAGPipeline
 
 
 router = APIRouter()
 
+pipeline = None
 
-def get_pipeline(
-    request: Request,
-) -> RAGPipeline:
+
+def get_pipeline() -> RAGPipeline:
     """
-    Retrieve singleton RAG pipeline from application state.
-
-    Args:
-        request: FastAPI request instance.
-
-    Returns:
-        RAGPipeline: Shared application pipeline.
+    Lazy-load pipeline only when needed.
     """
-    return request.app.state.pipeline
+
+    global pipeline
+
+    if pipeline is None:
+
+        settings = get_settings()
+
+        pipeline = RAGPipeline(
+            settings=settings,
+        )
+
+    return pipeline
 
 
 @router.post(
     "/query",
     response_model=QueryResponse,
-    summary="Query an indexed document",
-    description=(
-        "Ask questions about an uploaded document using "
-        "Retrieval-Augmented Generation with Claude."
-    ),
 )
 async def query_document(
     payload: QueryRequest,
-    pipeline: RAGPipeline = Depends(get_pipeline),
 ) -> QueryResponse:
     """
-    Query indexed document content.
-
-    Args:
-        payload: Query request body.
-        pipeline: Shared RAG pipeline instance.
-
-    Returns:
-        QueryResponse: Generated answer with citations.
+    Query endpoint.
     """
-    result = await pipeline.query(
+
+    rag_pipeline = get_pipeline()
+
+    result = await rag_pipeline.query(
         doc_id=payload.doc_id,
         question=payload.question,
     )
